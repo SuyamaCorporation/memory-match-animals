@@ -1,0 +1,307 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>神経衰弱（動物カード） — アプリ工場 #190</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<style>
+  body { font-family: -apple-system, "Hiragino Sans", "Yu Gothic", sans-serif; }
+  .board { display: grid; gap: 8px; max-width: 100%; margin: 0 auto; perspective: 1000px; }
+  .card {
+    aspect-ratio: 3/4;
+    cursor: pointer;
+    transform-style: preserve-3d;
+    transition: transform 0.5s cubic-bezier(0.4, 0.0, 0.2, 1);
+    position: relative;
+  }
+  .card.flipped { transform: rotateY(180deg); }
+  .card.matched { transform: rotateY(180deg); }
+  .card.matched .face-front { animation: matched-pulse 0.6s ease-out; }
+  @keyframes matched-pulse {
+    0% { transform: rotateY(180deg) scale(1); box-shadow: 0 0 0 rgba(16,185,129,0); }
+    50% { transform: rotateY(180deg) scale(1.08); box-shadow: 0 0 24px rgba(16,185,129,0.7); }
+    100% { transform: rotateY(180deg) scale(1); box-shadow: 0 0 0 rgba(16,185,129,0); }
+  }
+  .face {
+    position: absolute; inset: 0;
+    border-radius: 10px;
+    display: flex; align-items: center; justify-content: center;
+    backface-visibility: hidden;
+    -webkit-backface-visibility: hidden;
+    box-shadow: 0 4px 12px rgba(0,0,0,0.2);
+    user-select: none;
+  }
+  .face-back {
+    background: linear-gradient(135deg, #6366f1, #8b5cf6, #d946ef);
+    background-size: 200% 200%;
+    animation: gradient-shift 3s ease infinite;
+    color: white;
+    font-size: 28px;
+    font-weight: 800;
+  }
+  @keyframes gradient-shift {
+    0%,100% { background-position: 0% 50%; }
+    50% { background-position: 100% 50%; }
+  }
+  .face-back::before {
+    content: '?';
+    text-shadow: 2px 2px 4px rgba(0,0,0,0.3);
+  }
+  .face-front {
+    background: linear-gradient(135deg, #fef3c7, #fde68a);
+    transform: rotateY(180deg);
+    font-size: clamp(28px, 7vw, 56px);
+  }
+  .card.matched .face-front { background: linear-gradient(135deg, #d1fae5, #86efac); }
+  .size-btn { padding: 6px 12px; border-radius: 6px; font-weight: 600; font-size: 13px; }
+  .size-btn.active { background: #db2777; color: white; }
+  .size-btn:not(.active) { background: rgba(255,255,255,0.2); color: white; }
+  .stat-card { background: rgba(255,255,255,0.15); border-radius: 10px; padding: 10px 14px; text-align: center; }
+  .win-banner { animation: winShow 0.6s ease-out; }
+  @keyframes winShow {
+    0% { opacity: 0; transform: scale(0.5) translateY(-30px); }
+    60% { transform: scale(1.1); }
+    100% { opacity: 1; transform: scale(1) translateY(0); }
+  }
+</style>
+</head>
+<body class="min-h-screen bg-gradient-to-br from-fuchsia-700 via-purple-700 to-indigo-800 text-white">
+
+<header class="text-center py-8 px-4">
+  <h1 class="text-4xl md:text-5xl font-bold mb-2 drop-shadow-lg">🐾 神経衰弱</h1>
+  <p class="text-fuchsia-100">動物カードのペアを揃えよう</p>
+  <div class="mt-2 inline-block text-xs bg-white/20 px-3 py-1 rounded-full">アプリ工場 #190</div>
+</header>
+
+<main class="max-w-3xl mx-auto px-4 pb-10">
+
+  <section class="bg-white/10 backdrop-blur-md rounded-2xl shadow-2xl p-5 mb-5 border border-white/20">
+    <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
+      <div class="flex gap-2 flex-wrap">
+        <span class="text-sm text-fuchsia-100 self-center">難易度:</span>
+        <button class="size-btn" data-size="4x4">4×4 (8組)</button>
+        <button class="size-btn active" data-size="6x4">6×4 (12組)</button>
+        <button class="size-btn" data-size="6x6">6×6 (18組)</button>
+      </div>
+      <button id="newBtn" class="bg-rose-500 hover:bg-rose-600 text-white font-bold py-2 px-4 rounded-lg">🔄 NEW</button>
+    </div>
+
+    <div class="grid grid-cols-2 md:grid-cols-4 gap-2 mb-4">
+      <div class="stat-card">
+        <div class="text-xs uppercase opacity-80">ターン</div>
+        <div id="turns" class="text-2xl font-bold">0</div>
+      </div>
+      <div class="stat-card">
+        <div class="text-xs uppercase opacity-80">マッチ</div>
+        <div id="matches" class="text-2xl font-bold">0 / 0</div>
+      </div>
+      <div class="stat-card">
+        <div class="text-xs uppercase opacity-80">経過</div>
+        <div id="elapsed" class="text-2xl font-bold">00:00</div>
+      </div>
+      <div class="stat-card">
+        <div class="text-xs uppercase opacity-80">ベスト</div>
+        <div id="bestTime" class="text-2xl font-bold">—</div>
+      </div>
+    </div>
+
+    <div id="winBanner" class="hidden bg-gradient-to-r from-emerald-500 to-teal-500 text-white rounded-xl p-4 mb-4 text-center font-bold">
+      <div class="text-2xl">🎉 クリア！</div>
+      <div id="winDetail" class="text-sm mt-1"></div>
+    </div>
+
+    <div id="board" class="board" role="grid" aria-label="神経衰弱ゲーム盤"></div>
+
+    <p class="text-center text-xs text-fuchsia-100/80 mt-4">カードをクリック/タップ または Tab + Enter でめくる</p>
+  </section>
+
+</main>
+
+<footer class="text-center text-fuchsia-200/70 text-sm pb-6">
+  アプリ工場 #190 · MIT License
+</footer>
+
+<script>
+const STORAGE_KEY = 'app-factory-memory-match-animals-v1';
+const ANIMALS = ['🐶','🐱','🐰','🦊','🐻','🐼','🦁','🐯','🐸','🐵','🐔','🐷','🐮','🦄','🐺','🦝','🐭','🐹','🐨','🐢','🦋','🐬','🦒','🦓'];
+
+const SIZES = {
+  '4x4': { cols: 4, rows: 4, pairs: 8  },
+  '6x4': { cols: 4, rows: 6, pairs: 12 },
+  '6x6': { cols: 6, rows: 6, pairs: 18 }
+};
+
+let state = loadState();
+let cards = [];        // {id, emoji, flipped, matched}
+let flipped = [];      // indices currently face-up (max 2)
+let turns = 0;
+let matches = 0;
+let startTime = 0;
+let timerId = null;
+let busy = false;
+let currentSize = state.size || '6x4';
+
+function loadState(){
+  try { const raw = localStorage.getItem(STORAGE_KEY); if (raw) return JSON.parse(raw); } catch(e){}
+  return { size: '6x4', bestTimes: {}, bestTurns: {} };
+}
+function saveState(){ try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch(e){} }
+
+function shuffle(arr){
+  const a = arr.slice();
+  for (let i = a.length-1; i>0; i--){
+    const j = Math.floor(Math.random()*(i+1));
+    [a[i], a[j]] = [a[j], a[i]];
+  }
+  return a;
+}
+
+function newGame(){
+  const cfg = SIZES[currentSize];
+  const pool = shuffle(ANIMALS).slice(0, cfg.pairs);
+  const deck = shuffle([...pool, ...pool]);
+  cards = deck.map((emoji, i) => ({ id: i, emoji, flipped: false, matched: false }));
+  flipped = [];
+  turns = 0;
+  matches = 0;
+  busy = false;
+  startTime = 0;
+  if (timerId) { clearInterval(timerId); timerId = null; }
+  document.getElementById('elapsed').textContent = '00:00';
+  document.getElementById('winBanner').classList.add('hidden');
+  renderBoard();
+  updateHUD();
+  renderBestTime();
+}
+
+function startTimerIfNeeded(){
+  if (startTime) return;
+  startTime = Date.now();
+  timerId = setInterval(() => {
+    const s = Math.floor((Date.now() - startTime) / 1000);
+    const mm = String(Math.floor(s/60)).padStart(2,'0');
+    const ss = String(s%60).padStart(2,'0');
+    document.getElementById('elapsed').textContent = `${mm}:${ss}`;
+  }, 250);
+}
+
+function renderBoard(){
+  const cfg = SIZES[currentSize];
+  const board = document.getElementById('board');
+  board.style.gridTemplateColumns = `repeat(${cfg.cols}, 1fr)`;
+  board.style.maxWidth = cfg.cols >= 6 ? '600px' : '420px';
+  board.innerHTML = '';
+  cards.forEach((card, i) => {
+    const div = document.createElement('div');
+    div.className = 'card' + (card.flipped ? ' flipped' : '') + (card.matched ? ' matched' : '');
+    div.dataset.i = i;
+    div.tabIndex = 0;
+    div.setAttribute('role','gridcell');
+    div.setAttribute('aria-label', card.matched ? `マッチ済み ${card.emoji}` : (card.flipped ? card.emoji : 'カード '+(i+1)));
+    div.innerHTML = `
+      <div class="face face-back" aria-hidden="true"></div>
+      <div class="face face-front">${card.emoji}</div>
+    `;
+    div.addEventListener('click', () => onCardClick(i));
+    div.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' '){ e.preventDefault(); onCardClick(i); }});
+    board.appendChild(div);
+  });
+}
+
+function updateHUD(){
+  const cfg = SIZES[currentSize];
+  document.getElementById('turns').textContent = turns;
+  document.getElementById('matches').textContent = `${matches} / ${cfg.pairs}`;
+}
+
+function onCardClick(i){
+  if (busy) return;
+  const card = cards[i];
+  if (card.flipped || card.matched) return;
+  startTimerIfNeeded();
+  card.flipped = true;
+  flipped.push(i);
+  updateCardEl(i);
+  if (flipped.length === 2){
+    turns++;
+    updateHUD();
+    busy = true;
+    const [a, b] = flipped;
+    if (cards[a].emoji === cards[b].emoji){
+      setTimeout(() => {
+        cards[a].matched = true; cards[b].matched = true;
+        matches++;
+        updateCardEl(a); updateCardEl(b);
+        flipped = [];
+        busy = false;
+        updateHUD();
+        if (matches === SIZES[currentSize].pairs) onWin();
+      }, 400);
+    } else {
+      setTimeout(() => {
+        cards[a].flipped = false; cards[b].flipped = false;
+        updateCardEl(a); updateCardEl(b);
+        flipped = [];
+        busy = false;
+      }, 900);
+    }
+  }
+}
+
+function updateCardEl(i){
+  const el = document.querySelector(`[data-i="${i}"]`);
+  if (!el) return;
+  el.classList.toggle('flipped', cards[i].flipped);
+  el.classList.toggle('matched', cards[i].matched);
+  el.setAttribute('aria-label', cards[i].matched ? `マッチ済み ${cards[i].emoji}` : (cards[i].flipped ? cards[i].emoji : 'カード '+(i+1)));
+}
+
+function onWin(){
+  if (timerId){ clearInterval(timerId); timerId = null; }
+  const elapsed = Math.floor((Date.now() - startTime)/1000);
+  const prevBestTime = state.bestTimes[currentSize];
+  const prevBestTurns = state.bestTurns[currentSize];
+  let newRecord = '';
+  if (!prevBestTime || elapsed < prevBestTime){ state.bestTimes[currentSize] = elapsed; newRecord += '⏱ 新記録（時間）! '; }
+  if (!prevBestTurns || turns < prevBestTurns){ state.bestTurns[currentSize] = turns; newRecord += '🎯 新記録（ターン）!'; }
+  saveState();
+  renderBestTime();
+  const mm = String(Math.floor(elapsed/60)).padStart(2,'0');
+  const ss = String(elapsed%60).padStart(2,'0');
+  const banner = document.getElementById('winBanner');
+  banner.classList.remove('hidden');
+  banner.classList.remove('win-banner'); void banner.offsetWidth; banner.classList.add('win-banner');
+  document.getElementById('winDetail').textContent = `${turns} ターン / ${mm}:${ss} ${newRecord ? '— '+newRecord : ''}`;
+}
+
+function renderBestTime(){
+  const t = state.bestTimes[currentSize];
+  const tr = state.bestTurns[currentSize];
+  if (t == null && tr == null){ document.getElementById('bestTime').textContent = '—'; return; }
+  const mm = t != null ? String(Math.floor(t/60)).padStart(2,'0') + ':' + String(t%60).padStart(2,'0') : '—';
+  document.getElementById('bestTime').innerHTML = `<div>${mm}</div><div class="text-xs opacity-80">${tr ?? '—'} ターン</div>`;
+}
+
+// size selection
+document.querySelectorAll('.size-btn').forEach(b => {
+  b.addEventListener('click', () => {
+    currentSize = b.dataset.size;
+    state.size = currentSize;
+    saveState();
+    document.querySelectorAll('.size-btn').forEach(x => x.classList.toggle('active', x === b));
+    newGame();
+  });
+});
+
+document.getElementById('newBtn').addEventListener('click', () => {
+  if (matches > 0 && matches < SIZES[currentSize].pairs && !confirm('新しいゲームを始めますか？進行中のゲームは破棄されます。')) return;
+  newGame();
+});
+
+// init
+document.querySelectorAll('.size-btn').forEach(b => b.classList.toggle('active', b.dataset.size === currentSize));
+newGame();
+</script>
+</body>
+</html>
